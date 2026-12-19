@@ -1,0 +1,16 @@
+{
+	"source": "builtin",
+	"applications": [{
+		"app_key": "l4yla.ovr_trackingoffset",
+		"launch_type": "binary",
+		"binary_path_windows": "OVR-TrackingOffset.exe",
+		"is_dashboard_overlay": true,
+
+		"strings": {
+			"en_us": {
+				"name": "OVR-TrackingOffset",
+				"description": "Local pose offsets for SteamVR devices"
+			}
+		}
+	}]
+}

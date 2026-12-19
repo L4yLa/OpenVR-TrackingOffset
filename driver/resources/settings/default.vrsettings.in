@@ -1,0 +1,5 @@
+{
+	"driver_@OTO_DRIVER_NAME@": {
+		"loadPriority": 9999
+	}
+}
