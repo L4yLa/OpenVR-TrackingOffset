@@ -69,4 +69,12 @@ inline void ApplyLocalOffset(vr::DriverPose_t& pose, const vr::HmdQuaternion_t& 
     pose.vecDriverFromHeadTranslation[2] += rotated.z;
 }
 
+inline void ApplyWorldOffset(vr::DriverPose_t& pose, const vr::HmdQuaternion_t& rw, const Vec3& tw) noexcept
+{
+    pose.qWorldFromDriverRotation = QuatNormalize(QuatMul(rw, QuatNormalize(pose.qWorldFromDriverRotation)));
+    pose.vecWorldFromDriverTranslation[0] += tw.x;
+    pose.vecWorldFromDriverTranslation[1] += tw.y;
+    pose.vecWorldFromDriverTranslation[2] += tw.z;
+}
+
 } // namespace oto

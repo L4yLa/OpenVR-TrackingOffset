@@ -26,6 +26,27 @@ bool ReadNumber(const nlohmann::json& j, const char* key, double& out)
     return true;
 }
 
+bool TransformFromJson(const nlohmann::json& j, Transform& out)
+{
+    if (!j.is_object()) {
+        return false;
+    }
+    return ReadNumber(j, "yaw", out.yaw) && ReadNumber(j, "pitch", out.pitch) && ReadNumber(j, "roll", out.roll) &&
+           ReadNumber(j, "x", out.x) && ReadNumber(j, "y", out.y) && ReadNumber(j, "z", out.z);
+}
+
+nlohmann::json TransformToJson(const Transform& v)
+{
+    return nlohmann::json{
+        {"yaw", v.yaw},
+        {"pitch", v.pitch},
+        {"roll", v.roll},
+        {"x", v.x},
+        {"y", v.y},
+        {"z", v.z},
+    };
+}
+
 } // namespace
 
 const char* ConfigStateName(ConfigState state)
@@ -50,8 +71,14 @@ bool OffsetFromJson(const nlohmann::json& j, OffsetValues& out)
         }
         v.enabled = it->get<bool>();
     }
-    if (!ReadNumber(j, "yaw", v.yaw) || !ReadNumber(j, "pitch", v.pitch) || !ReadNumber(j, "roll", v.roll) ||
-        !ReadNumber(j, "x", v.x) || !ReadNumber(j, "y", v.y) || !ReadNumber(j, "z", v.z)) {
+    if (const auto it = j.find("local"); it != j.end()) {
+        if (!TransformFromJson(*it, v.local)) {
+            return false;
+        }
+    } else if (!TransformFromJson(j, v.local)) {
+        return false;
+    }
+    if (const auto it = j.find("world"); it != j.end() && !TransformFromJson(*it, v.world)) {
         return false;
     }
     out = Sanitize(v);
@@ -62,12 +89,8 @@ nlohmann::json OffsetToJson(const OffsetValues& v)
 {
     return nlohmann::json{
         {"enabled", v.enabled},
-        {"yaw", v.yaw},
-        {"pitch", v.pitch},
-        {"roll", v.roll},
-        {"x", v.x},
-        {"y", v.y},
-        {"z", v.z},
+        {"local", TransformToJson(v.local)},
+        {"world", TransformToJson(v.world)},
     };
 }
 

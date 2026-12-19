@@ -29,22 +29,27 @@ To update, extract the new version and run its `install.bat` (SteamVR closed). S
 ## Use
 
 Open the SteamVR dashboard and select **OVR-TrackingOffset** at the bottom.
-Select a device on the left, then adjust Yaw / Pitch / Roll (degrees) and X / Y / Z (millimeters):
+Select a device on the left, choose **Local** or **World**, then adjust Yaw / Pitch / Roll (degrees) and X / Y / Z (millimeters):
 
 - drag the slider (rotation: -180 to +180, position: -100 to +100 mm),
-- use the step buttons (rotation: 1 / 10 degrees, position: 1 / 10 mm), or
+- use the step buttons (rotation: 1 / 10 degrees, position: 1 / 10 mm) or **0** to clear the value, or
 - tap the value to type it with the SteamVR keyboard (position up to 500 mm).
 
 Changes apply immediately; the device model shown by SteamVR moves with them.
-While the dashboard is open, the selected controller or tracker shows rings (rotation axes) and arrows (+X / +Y / +Z);
-the axis you changed last is colored (X red, Y green, Z blue).
-**Enabled** turns the offset of the device on or off, **Reset** sets all values to zero.
+While the dashboard is open, the selected controller or tracker shows rings (rotation axes) and arrows (+X / +Y / +Z)
+along its own axes; the axis you changed last is colored (X red, Y green, Z blue).
+**Enabled** turns the offsets of the device on or off, **Reset** sets the values shown (Local or World) to zero.
 
-Axes are the device's own:
+Local and World are applied together, Local first.
+
+**Local** uses the device's own axes:
 - +Yaw turns the device to the left (about +Y), applied first
 - +Pitch raises the front (about +X), applied second
 - +Roll tilts it to the left (about +Z), applied last
 - +X right, +Y up, +Z backward
+
+**World** uses the axes of SteamVR's tracking space and rotates about its origin, in the same order (Yaw, Pitch, Roll).
+It works like the WorldFromDriver offsets of OpenVR-InputEmulator.
 
 Offsets are saved per device serial number, so each controller or tracker keeps its own values.
 

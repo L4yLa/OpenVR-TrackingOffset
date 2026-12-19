@@ -4,7 +4,7 @@ namespace OvrTrackingOffset;
 
 internal sealed class UiRenderer : IDisposable
 {
-    public const int Width = 1024;
+    public const int Width = 1280;
     public const int Height = 768;
 
     private static readonly SKColor Background = new(0x1E, 0x1F, 0x24);
@@ -21,7 +21,7 @@ internal sealed class UiRenderer : IDisposable
 
     private enum TargetKind { Button, Slider, Value }
 
-    private readonly record struct Target(SKRect Rect, TargetKind Kind, Action? Click, string Serial, OffsetField Field);
+    private readonly record struct Target(SKRect Rect, TargetKind Kind, Action? Click, string Serial, OffsetSpace Space, OffsetField Field);
 
     private readonly SKBitmap _bitmap = new(new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Premul));
     private readonly SKTypeface _typeface = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default;
@@ -29,6 +29,7 @@ internal sealed class UiRenderer : IDisposable
     private readonly Func<string, OffsetValues> _currentValues;
     private Target? _drag;
     private int _page;
+    private OffsetSpace _space = OffsetSpace.Local;
 
     public UiRenderer(Func<string, OffsetValues> currentValues)
     {
@@ -42,7 +43,7 @@ internal sealed class UiRenderer : IDisposable
 
     public event Action<string, OffsetValues>? OffsetEdited;
     public event Action<OffsetField?>? FieldTouched;
-    public event Action<string, OffsetField>? ValueEntryRequested;
+    public event Action<string, OffsetSpace, OffsetField>? ValueEntryRequested;
 
     public void PointerDown(float x, float y)
     {
@@ -61,7 +62,7 @@ internal sealed class UiRenderer : IDisposable
                     DragTo(t, x);
                     break;
                 case TargetKind.Value:
-                    ValueEntryRequested?.Invoke(t.Serial, t.Field);
+                    ValueEntryRequested?.Invoke(t.Serial, t.Space, t.Field);
                     break;
             }
             return;
@@ -86,7 +87,7 @@ internal sealed class UiRenderer : IDisposable
         double value = -range + ratio * 2.0 * range;
         OffsetValues current = _currentValues(slider.Serial);
         FieldTouched?.Invoke(slider.Field);
-        Edit(slider.Serial, OffsetFields.With(current, slider.Field, value));
+        Edit(slider.Serial, OffsetFields.With(current, slider.Space, slider.Field, value));
     }
 
     public void Render(IReadOnlyList<VrDevice> devices, DriverSnapshot driver)
@@ -162,7 +163,7 @@ internal sealed class UiRenderer : IDisposable
             {
                 if (SelectedSerial != serial) FieldTouched?.Invoke(null);
                 SelectedSerial = serial;
-            }, serial, default));
+            }, serial, default, default));
             y += rowPitch;
         }
 
@@ -201,11 +202,20 @@ internal sealed class UiRenderer : IDisposable
         float y = area.Top + 80;
         AddButton(canvas, new SKRect(x, y, x + 150, y + 44), v.Enabled ? "Enabled" : "Disabled",
             v.Enabled ? Good : Button, () => Edit(serial, v with { Enabled = !v.Enabled }));
+        float sx = x + 170;
+        foreach (OffsetSpace space in new[] { OffsetSpace.Local, OffsetSpace.World })
+        {
+            OffsetSpace s = space;
+            AddButton(canvas, new SKRect(sx, y, sx + 110, y + 44), s.ToString(), _space == s ? Selected : Button,
+                () => _space = s);
+            sx += 114;
+        }
+        OffsetSpace shown = _space;
         AddButton(canvas, new SKRect(area.Right - 170, y, area.Right - 20, y + 44), "Reset", Bad,
             () =>
             {
                 FieldTouched?.Invoke(null);
-                Edit(serial, OffsetValues.Default with { Enabled = v.Enabled });
+                Edit(serial, _currentValues(serial).With(shown, Transform.Zero));
             });
 
         y += 68;
@@ -217,7 +227,8 @@ internal sealed class UiRenderer : IDisposable
 
     private void DrawRow(SKCanvas canvas, SKRect area, ref float y, string serial, OffsetValues v, OffsetField field)
     {
-        double value = OffsetFields.Get(v, field);
+        OffsetSpace space = _space;
+        double value = OffsetFields.Get(v, space, field);
         const float h = 44;
 
         float x = area.Left + 20;
@@ -228,26 +239,31 @@ internal sealed class UiRenderer : IDisposable
         string valueText = $"{value:0.0}";
         DrawCentered(canvas, valueText, valueRect, 19, Text);
         DrawText(canvas, OffsetFields.Unit(field), valueRect.Right + 6, y + 29, 14, SubText);
-        _targets.Add(new Target(valueRect, TargetKind.Value, null, serial, field));
+        _targets.Add(new Target(valueRect, TargetKind.Value, null, serial, space, field));
 
-        var slider = new SKRect(x + 206, y, area.Right - 196, y + h);
+        const float buttonWidth = 42;
+        const float buttonPitch = 46;
+        double?[] steps = { -OffsetFields.CoarseStep, -OffsetFields.FineStep, null, OffsetFields.FineStep, OffsetFields.CoarseStep };
+        float bx = area.Right - 20 - steps.Length * buttonPitch + (buttonPitch - buttonWidth);
+
+        var slider = new SKRect(x + 206, y, bx - 12, y + h);
         DrawSlider(canvas, slider, value, OffsetFields.SliderRange(field));
-        _targets.Add(new Target(slider, TargetKind.Slider, null, serial, field));
+        _targets.Add(new Target(slider, TargetKind.Slider, null, serial, space, field));
 
-        float bx = area.Right - 188;
-        foreach (double step in new[] { -OffsetFields.CoarseStep, -OffsetFields.FineStep, OffsetFields.FineStep, OffsetFields.CoarseStep })
+        foreach (double? step in steps)
         {
-            double s = step;
-            string label = s.ToString("+0;-0", System.Globalization.CultureInfo.InvariantCulture);
-            AddButton(canvas, new SKRect(bx, y, bx + 42, y + h), label, Button,
+            double? s = step;
+            string label = s is double d ? d.ToString("+0;-0", System.Globalization.CultureInfo.InvariantCulture) : "0";
+            AddButton(canvas, new SKRect(bx, y, bx + buttonWidth, y + h), label, Button,
                 () =>
                 {
                     OffsetValues current = _currentValues(serial);
+                    double next = s is double delta ? OffsetFields.Get(current, space, field) + delta : 0.0;
                     FieldTouched?.Invoke(field);
-                    Edit(serial, OffsetFields.With(current, field, OffsetFields.Get(current, field) + s));
+                    Edit(serial, OffsetFields.With(current, space, field, next));
                 },
                 textSize: 15);
-            bx += 46;
+            bx += buttonPitch;
         }
 
         y += h + 12;
@@ -276,7 +292,7 @@ internal sealed class UiRenderer : IDisposable
     {
         FillRect(canvas, rect, color);
         DrawCentered(canvas, label, rect, textSize, Text);
-        _targets.Add(new Target(rect, TargetKind.Button, action, "", default));
+        _targets.Add(new Target(rect, TargetKind.Button, action, "", default, default));
     }
 
     private void DrawCentered(SKCanvas canvas, string text, SKRect rect, float size, SKColor color)

@@ -224,22 +224,34 @@ internal sealed class DriverClient : IDisposable
     private static JsonObject ToJson(OffsetValues v) => new()
     {
         ["enabled"] = v.Enabled,
-        ["yaw"] = v.Yaw,
-        ["pitch"] = v.Pitch,
-        ["roll"] = v.Roll,
-        ["x"] = v.X,
-        ["y"] = v.Y,
-        ["z"] = v.Z,
+        ["local"] = ToJson(v.Local),
+        ["world"] = ToJson(v.World),
+    };
+
+    private static JsonObject ToJson(Transform t) => new()
+    {
+        ["yaw"] = t.Yaw,
+        ["pitch"] = t.Pitch,
+        ["roll"] = t.Roll,
+        ["x"] = t.X,
+        ["y"] = t.Y,
+        ["z"] = t.Z,
     };
 
     private static OffsetValues FromJson(JsonObject o) => new(
         (bool?)o["enabled"] ?? true,
-        (double?)o["yaw"] ?? 0,
-        (double?)o["pitch"] ?? 0,
-        (double?)o["roll"] ?? 0,
-        (double?)o["x"] ?? 0,
-        (double?)o["y"] ?? 0,
-        (double?)o["z"] ?? 0);
+        TransformFromJson(o["local"] as JsonObject),
+        TransformFromJson(o["world"] as JsonObject));
+
+    private static Transform TransformFromJson(JsonObject? o) => o == null
+        ? Transform.Zero
+        : new Transform(
+            (double?)o["yaw"] ?? 0,
+            (double?)o["pitch"] ?? 0,
+            (double?)o["roll"] ?? 0,
+            (double?)o["x"] ?? 0,
+            (double?)o["y"] ?? 0,
+            (double?)o["z"] ?? 0);
 
     public void Dispose()
     {

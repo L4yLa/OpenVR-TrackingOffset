@@ -12,7 +12,7 @@ internal sealed class DashboardOverlay : IDisposable
 {
     private const string OverlayKey = Protocol.AppKey + ".dashboard";
     private const string OverlayName = "OVR-TrackingOffset";
-    private const float WidthInMeters = 2.5f;
+    private const float WidthInMeters = 3.125f;
     private const uint KeyboardMaxChars = 16;
 
     private readonly uint _eventSize = (uint)Marshal.SizeOf(typeof(VREvent_t));

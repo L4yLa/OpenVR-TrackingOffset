@@ -10,14 +10,19 @@
 #include <openvr_driver.h>
 
 namespace oto {
-struct OffsetValues {
-    bool enabled = true;
+struct Transform {
     double yaw = 0.0;
     double pitch = 0.0;
     double roll = 0.0;
     double x = 0.0;
     double y = 0.0;
     double z = 0.0;
+};
+
+struct OffsetValues {
+    bool enabled = true;
+    Transform local;
+    Transform world;
 };
 
 OffsetValues Sanitize(const OffsetValues& v);
@@ -53,6 +58,13 @@ private:
         std::atomic<double> tx{0.0};
         std::atomic<double> ty{0.0};
         std::atomic<double> tz{0.0};
+        std::atomic<double> wqw{1.0};
+        std::atomic<double> wqx{0.0};
+        std::atomic<double> wqy{0.0};
+        std::atomic<double> wqz{0.0};
+        std::atomic<double> wtx{0.0};
+        std::atomic<double> wty{0.0};
+        std::atomic<double> wtz{0.0};
     };
 
     void PublishLocked(uint32_t deviceIndex);

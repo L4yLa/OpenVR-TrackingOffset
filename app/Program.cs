@@ -58,16 +58,16 @@ internal static class Program
         using var ui = new UiRenderer(serial =>
             driver.Snapshot.Offsets.TryGetValue(serial, out var v) ? v : OffsetValues.Default);
 
-        (string Serial, OffsetField Field)? valueEntry = null;
+        (string Serial, OffsetSpace Space, OffsetField Field)? valueEntry = null;
 
         ui.OffsetEdited += driver.SetOffset;
         ui.FieldTouched += gizmo.SetActive;
-        ui.ValueEntryRequested += (serial, field) =>
+        ui.ValueEntryRequested += (serial, space, field) =>
         {
             OffsetValues current = driver.Snapshot.Offsets.TryGetValue(serial, out var v) ? v : OffsetValues.Default;
-            string text = OffsetFields.Get(current, field).ToString("0.0", CultureInfo.InvariantCulture);
-            if (overlay.ShowKeyboard($"{field} ({OffsetFields.Unit(field)})", text))
-                valueEntry = (serial, field);
+            string text = OffsetFields.Get(current, space, field).ToString("0.0", CultureInfo.InvariantCulture);
+            if (overlay.ShowKeyboard($"{space} {field} ({OffsetFields.Unit(field)})", text))
+                valueEntry = (serial, space, field);
         };
         driver.Start();
 
@@ -96,7 +96,7 @@ internal static class Program
                                 ? v
                                 : OffsetValues.Default;
                             gizmo.SetActive(entry.Field);
-                            driver.SetOffset(entry.Serial, OffsetFields.With(current, entry.Field, value));
+                            driver.SetOffset(entry.Serial, OffsetFields.With(current, entry.Space, entry.Field, value));
                         }
                         valueEntry = null;
                         break;
