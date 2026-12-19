@@ -2,7 +2,7 @@
 
 // Keep in sync with app/Protocol.cs.
 namespace oto {
-inline constexpr const char* kDriverVersion = "0.3.0";
+inline constexpr const char* kDriverVersion = "0.3.1";
 
 inline constexpr int kProtocolVersion = 3;
 

@@ -31,7 +31,7 @@ To update, extract the new version and run its `install.bat` (SteamVR closed). S
 Open the SteamVR dashboard and select **OVR-TrackingOffset** at the bottom.
 Select a device on the left, choose **Local** or **World**, then adjust Yaw / Pitch / Roll (degrees) and X / Y / Z (millimeters):
 
-- drag the slider (rotation: -180 to +180, position: -100 to +100 mm),
+- drag the slider (rotation: -180 to +180, position: -200 to +200 mm),
 - use the step buttons (rotation: 1 / 10 degrees, position: 1 / 10 mm) or **0** to clear the value, or
 - tap the value to type it with the SteamVR keyboard (position up to 500 mm).
 

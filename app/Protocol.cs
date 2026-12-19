@@ -44,7 +44,7 @@ internal static class OffsetFields
 
     public static double Limit(OffsetField f) => IsAngle(f) ? Protocol.MaxAngleDeg : Protocol.MaxTranslationMm;
 
-    public static double SliderRange(OffsetField f) => IsAngle(f) ? 180.0 : 100.0;
+    public static double SliderRange(OffsetField f) => IsAngle(f) ? 180.0 : 200.0;
 
     public const double FineStep = 1.0;
     public const double CoarseStep = 10.0;

@@ -4,7 +4,7 @@ namespace OvrTrackingOffset;
 
 internal sealed class UiRenderer : IDisposable
 {
-    public const int Width = 1280;
+    public const int Width = 1152;
     public const int Height = 768;
 
     private static readonly SKColor Background = new(0x1E, 0x1F, 0x24);
