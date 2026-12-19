@@ -10,17 +10,15 @@ internal static class AppLog
     private static readonly HashSet<string> OnceKeys = new();
     private static string? _path;
 
-    public static string DataDirectory { get; private set; } = "";
-
     public static void Init()
     {
         try
         {
-            DataDirectory = Path.Combine(
+            string dataDirectory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 Protocol.DataFolderName);
-            Directory.CreateDirectory(DataDirectory);
-            _path = Path.Combine(DataDirectory, "app.log");
+            Directory.CreateDirectory(dataDirectory);
+            _path = Path.Combine(dataDirectory, "app.log");
             RotateIfNeeded();
         }
         catch

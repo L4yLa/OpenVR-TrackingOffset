@@ -3,7 +3,7 @@ namespace OvrTrackingOffset;
 // Keep in sync with driver/src/protocol.h.
 internal static class Protocol
 {
-    public const int Version = 1;
+    public const int Version = 2;
     public const string PipeName = "OVR-TrackingOffset";
     public const string DataFolderName = "OVR-TrackingOffset";
     public const string AppKey = "l4yla.ovr_trackingoffset";

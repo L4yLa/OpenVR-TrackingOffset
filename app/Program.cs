@@ -62,7 +62,6 @@ internal static class Program
 
         ui.OffsetEdited += driver.SetOffset;
         ui.FieldTouched += gizmo.SetActive;
-        ui.MismatchModeRequested += driver.SetMismatchMode;
         ui.ValueEntryRequested += (serial, field) =>
         {
             OffsetValues current = driver.Snapshot.Offsets.TryGetValue(serial, out var v) ? v : OffsetValues.Default;

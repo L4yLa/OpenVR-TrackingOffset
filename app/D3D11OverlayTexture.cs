@@ -10,15 +10,13 @@ internal sealed class D3D11OverlayTexture : IDisposable
     private readonly ID3D11DeviceContext _context;
     private readonly ID3D11Texture2D _texture;
 
-    public int Width { get; }
-    public int Height { get; }
+    private readonly int _height;
 
     public IntPtr NativePointer => _texture.NativePointer;
 
     public D3D11OverlayTexture(int width, int height)
     {
-        Width = width;
-        Height = height;
+        _height = height;
 
         var featureLevels = new[]
         {
@@ -66,7 +64,7 @@ internal sealed class D3D11OverlayTexture : IDisposable
             int dstPitch = (int)map.RowPitch;
             int copyBytes = Math.Min(srcRowBytes, dstPitch);
 
-            for (int y = 0; y < Height; y++)
+            for (int y = 0; y < _height; y++)
             {
                 Buffer.MemoryCopy(src + (long)y * srcRowBytes, dst + (long)y * dstPitch, dstPitch, copyBytes);
             }

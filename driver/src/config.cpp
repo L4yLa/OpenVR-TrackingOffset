@@ -103,10 +103,6 @@ ConfigLoadResult LoadConfig(const std::wstring& path)
         return result;
     }
 
-    if (const auto mode = root.find("badSizePoses"); mode != root.end() && mode->is_string()) {
-        result.dropMismatchedPoses = mode->get<std::string>() == "drop";
-    }
-
     const auto devices = root.find("devices");
     if (devices == root.end()) {
         return result;
@@ -129,7 +125,7 @@ ConfigLoadResult LoadConfig(const std::wstring& path)
     return result;
 }
 
-bool SaveConfig(const std::wstring& path, const OffsetMap& offsets, bool dropMismatchedPoses, std::string& error)
+bool SaveConfig(const std::wstring& path, const OffsetMap& offsets, std::string& error)
 {
     nlohmann::json devices = nlohmann::json::object();
     for (const auto& [serial, v] : offsets) {
@@ -137,7 +133,6 @@ bool SaveConfig(const std::wstring& path, const OffsetMap& offsets, bool dropMis
     }
     const nlohmann::json root{
         {"version", kConfigVersion},
-        {"badSizePoses", dropMismatchedPoses ? "drop" : "pass"},
         {"devices", devices},
     };
     const std::string text = root.dump(2);

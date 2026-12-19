@@ -7,7 +7,6 @@
 
 namespace oto {
 namespace {
-constexpr const char* kPimaxTrackingSystem = "aapvr";
 constexpr auto kSaveDelay = std::chrono::milliseconds(1500);
 constexpr size_t kMaxSerialLength = 256;
 
@@ -59,7 +58,6 @@ void Driver::Start()
             configState_ = loaded.state;
         }
         store_.ReplaceAll(loaded.offsets);
-        hooks::SetMismatchMode(loaded.dropMismatchedPoses ? hooks::MismatchMode::Drop : hooks::MismatchMode::PassThrough);
     }
 
     hooks::Install(&store_);
@@ -78,52 +76,6 @@ void Driver::Stop()
 void Driver::RunFrame()
 {
     store_.ResolvePending();
-
-    if (hooks::g_poseSizeMismatch.load(std::memory_order_relaxed)) {
-        ReportPoseSizeMismatches();
-    }
-}
-
-void Driver::ReportPoseSizeMismatches()
-{
-    for (uint32_t i = 0; i < vr::k_unMaxTrackedDeviceCount; ++i) {
-        const uint32_t size = hooks::MismatchedPoseSize(i);
-        if (size == 0 || mismatchLogged_.test(i)) {
-            continue;
-        }
-        mismatchLogged_.set(i);
-        vr::PropertyContainerHandle_t c = vr::VRProperties()->TrackedDeviceToPropertyContainer(i);
-        const std::string driver = vr::VRProperties()->GetStringProperty(c, vr::Prop_TrackingSystemName_String);
-        const bool pimax = driver == kPimaxTrackingSystem;
-        if (pimax) {
-            hooks::SetDropInvalid(i);
-        }
-        std::string serial = vr::VRProperties()->GetStringProperty(c, vr::Prop_SerialNumber_String);
-        if (serial.empty()) {
-            continue;
-        }
-        OTO_LOGW("Device %u (serial=%s, system=%s) sends poses of %u bytes (expected %u, pose pointer %s); those calls are %s.",
-            i, serial.c_str(), driver.c_str(), size, static_cast<uint32_t>(sizeof(vr::DriverPose_t)),
-            hooks::GetPoseStats(i).nullPose ? "null" : "set", pimax ? "dropped" : "not modified");
-        std::lock_guard lock(saveMutex_);
-        mismatchSerials_[i] = serial;
-    }
-
-    const auto now = std::chrono::steady_clock::now();
-    if (now >= nextBlockedCheck_) {
-        nextBlockedCheck_ = now + std::chrono::seconds(1);
-        std::lock_guard lock(saveMutex_);
-        blockedIndices_.clear();
-        for (const auto& [index, serial] : mismatchSerials_) {
-            const hooks::PoseStats stats = hooks::GetPoseStats(index);
-            const bool onlyMismatched = stats.bad != lastBad_[index] && stats.good == lastGood_[index];
-            lastGood_[index] = stats.good;
-            lastBad_[index] = stats.bad;
-            if (onlyMismatched) {
-                blockedIndices_.push_back(index);
-            }
-        }
-    }
 }
 
 void Driver::MarkDirty()
@@ -168,7 +120,7 @@ void Driver::SaveNow()
     }
 
     std::string error;
-    if (SaveConfig(configPath_, store_.Snapshot(), hooks::GetMismatchMode() == hooks::MismatchMode::Drop, error)) {
+    if (SaveConfig(configPath_, store_.Snapshot(), error)) {
         if (!lastSaveError_.empty()) {
             OTO_LOGI("Config saved.");
         }
@@ -185,22 +137,15 @@ void Driver::SaveNow()
 
 nlohmann::json Driver::BuildStatus()
 {
-    const hooks::Status hs = hooks::GetStatus();
     nlohmann::json status{
         {"type", "status"},
         {"driverVersion", kDriverVersion},
         {"hook",
          {
-             {"state", hs.hooked.empty() ? "inactive" : "active"},
+             {"state", hooks::IsActive() ? "active" : "inactive"},
          }},
     };
     std::lock_guard lock(saveMutex_);
-    nlohmann::json mismatches = nlohmann::json::array();
-    for (uint32_t index : blockedIndices_) {
-        mismatches.push_back({{"index", index}, {"serial", mismatchSerials_[index]}});
-    }
-    status["poseSizeMismatchDevices"] = std::move(mismatches);
-    status["mismatchMode"] = static_cast<int>(hooks::GetMismatchMode());
     status["config"] = {
         {"state", ConfigStateName(configState_)},
         {"lastSaveError", lastSaveError_},
@@ -272,16 +217,6 @@ std::string Driver::HandleLine(const std::string& line, PipeSession& session, bo
             store_.SetOffset(serial, values);
             MarkDirty();
             return WithId({{"type", "ok"}, {"serial", serial}, {"offset", OffsetToJson(values)}}, id).dump();
-        }
-
-        if (type == "setMismatchMode") {
-            const auto m = req.find("mode");
-            if (m == req.end() || !m->is_number_integer() || m->get<int>() < 0 || m->get<int>() > 1) {
-                return Error(id, "bad_request", "mode must be 0 or 1").dump();
-            }
-            hooks::SetMismatchMode(static_cast<hooks::MismatchMode>(m->get<int>()));
-            MarkDirty();
-            return WithId({{"type", "ok"}, {"mode", m->get<int>()}}, id).dump();
         }
 
         return Error(id, "unknown_type", type).dump();

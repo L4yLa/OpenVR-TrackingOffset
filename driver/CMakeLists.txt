@@ -3,14 +3,12 @@ cmake_minimum_required(VERSION 3.24)
 cmake_policy(SET CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(OVR_TrackingOffset_Driver LANGUAGES C CXX)
+project(OVR_TrackingOffset_Driver LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(OTO_DRIVER_NAME OVR-TrackingOffset)
-
-include(FetchContent)
 
 set(OTO_DEPS_DIR ${CMAKE_BINARY_DIR}/_deps_headers)
 
@@ -33,12 +31,6 @@ if(NOT EXISTS ${NLOHMANN_JSON_H})
         EXPECTED_HASH SHA256=aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63
         TLS_VERIFY ON)
 endif()
-
-FetchContent_Declare(minhook
-    GIT_REPOSITORY https://github.com/TsudaKageyu/minhook.git
-    GIT_TAG c3fcafdc10146beb5919319d0683e44e3c30d537 # v1.3.4
-)
-FetchContent_MakeAvailable(minhook)
 
 add_library(driver_${OTO_DRIVER_NAME} SHARED
     src/main.cpp
@@ -64,7 +56,7 @@ if(MSVC)
     target_compile_options(driver_${OTO_DRIVER_NAME} PRIVATE /utf-8 /W4 /permissive- /EHsc /external:W0 /external:anglebrackets)
 endif()
 
-target_link_libraries(driver_${OTO_DRIVER_NAME} PRIVATE minhook shell32 ole32)
+target_link_libraries(driver_${OTO_DRIVER_NAME} PRIVATE shell32 ole32)
 
 set(OTO_LAYOUT_DIR ${CMAKE_BINARY_DIR}/${OTO_DRIVER_NAME})
 set(OTO_GENERATED_DIR ${CMAKE_BINARY_DIR}/generated)

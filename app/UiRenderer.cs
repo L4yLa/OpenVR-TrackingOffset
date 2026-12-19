@@ -42,7 +42,6 @@ internal sealed class UiRenderer : IDisposable
 
     public event Action<string, OffsetValues>? OffsetEdited;
     public event Action<OffsetField?>? FieldTouched;
-    public event Action<int>? MismatchModeRequested;
     public event Action<string, OffsetField>? ValueEntryRequested;
 
     public void PointerDown(float x, float y)
@@ -96,7 +95,7 @@ internal sealed class UiRenderer : IDisposable
         using var canvas = new SKCanvas(_bitmap);
         canvas.Clear(Background);
 
-        DrawHeader(canvas, driver, devices);
+        DrawHeader(canvas, driver);
         DrawDeviceList(canvas, devices);
 
         VrDevice? selected = devices.FirstOrDefault(d => d.Serial == SelectedSerial);
@@ -106,16 +105,11 @@ internal sealed class UiRenderer : IDisposable
         canvas.Flush();
     }
 
-    private void DrawHeader(SKCanvas canvas, DriverSnapshot driver, IReadOnlyList<VrDevice> devices)
+    private void DrawHeader(SKCanvas canvas, DriverSnapshot driver)
     {
         const float x = 412;
         const float maxWidth = Width - 20 - x;
-        DrawText(canvas, "OVR-TrackingOffset", x, 50, 28, Text, bold: true, maxWidth: Width - 140 - x);
-
-        string[] modeNames = { "Pass", "Drop" };
-        int mode = Math.Clamp(driver.MismatchMode, 0, 1);
-        AddButton(canvas, new SKRect(Width - 120, 24, Width - 20, 60), modeNames[mode], Button,
-            () => MismatchModeRequested?.Invoke((mode + 1) % 2), textSize: 16);
+        DrawText(canvas, "OVR-TrackingOffset", x, 50, 28, Text, bold: true, maxWidth: maxWidth);
 
         (string text, SKColor color) = driver.Connection switch
         {
@@ -130,12 +124,6 @@ internal sealed class UiRenderer : IDisposable
         DrawText(canvas, text, x, 80, 16, color, maxWidth: maxWidth);
 
         var warnings = new List<string>();
-        string[] affected = devices
-            .Where(d => driver.PoseSizeMismatchSerials.Contains(d.Serial))
-            .Select(d => $"{d.Title} {d.Serial}")
-            .ToArray();
-        if (affected.Length > 0)
-            warnings.Add($"Offsets cannot be applied to {string.Join(", ", affected)} (unexpected pose data)");
         if (driver.ConfigState is "broken")
             warnings.Add("Settings file was unreadable; it will be backed up on the next change");
         if (driver.ConfigState is "unsupported_version")

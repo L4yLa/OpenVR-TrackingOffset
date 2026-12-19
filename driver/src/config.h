@@ -18,12 +18,11 @@ const char* ConfigStateName(ConfigState state);
 struct ConfigLoadResult {
     ConfigState state = ConfigState::Ok;
     OffsetMap offsets;
-    bool dropMismatchedPoses = false;
 };
 
 ConfigLoadResult LoadConfig(const std::wstring& path);
 
-bool SaveConfig(const std::wstring& path, const OffsetMap& offsets, bool dropMismatchedPoses, std::string& error);
+bool SaveConfig(const std::wstring& path, const OffsetMap& offsets, std::string& error);
 
 bool BackupBrokenConfig(const std::wstring& path);
 

@@ -17,14 +17,12 @@ internal sealed record DriverSnapshot(
     ConnectionState Connection,
     string DriverVersion,
     bool HookActive,
-    IReadOnlyList<string> PoseSizeMismatchSerials,
-    int MismatchMode,
     string ConfigState,
     string LastSaveError,
     IReadOnlyDictionary<string, OffsetValues> Offsets)
 {
     public static readonly DriverSnapshot Initial = new(
-        ConnectionState.Connecting, "", false, Array.Empty<string>(), 0, "", "", new Dictionary<string, OffsetValues>());
+        ConnectionState.Connecting, "", false, "", "", new Dictionary<string, OffsetValues>());
 }
 
 internal sealed class DriverClient : IDisposable
@@ -51,15 +49,6 @@ internal sealed class DriverClient : IDisposable
     }
 
     public void Start() => _thread.Start();
-
-    private int _pendingMismatchMode = -1;
-
-    public void SetMismatchMode(int mode)
-    {
-        Interlocked.Exchange(ref _pendingMismatchMode, mode);
-        lock (_snapshotGate) _snapshot = _snapshot with { MismatchMode = mode };
-        _wake.Set();
-    }
 
     public void SetOffset(string serial, OffsetValues values)
     {
@@ -170,13 +159,6 @@ internal sealed class DriverClient : IDisposable
                     AppLog.Warn($"Driver rejected setOffset: {reply.ToJsonString()}");
             }
 
-            int mode = Interlocked.Exchange(ref _pendingMismatchMode, -1);
-            if (mode >= 0)
-            {
-                JsonObject? reply = Request(reader, writer, new JsonObject { ["type"] = "setMismatchMode", ["mode"] = mode });
-                if (reply == null) return;
-            }
-
             if (DateTime.UtcNow >= nextPoll)
             {
                 JsonObject? status = Request(reader, writer, new JsonObject { ["type"] = "getStatus" });
@@ -227,8 +209,6 @@ internal sealed class DriverClient : IDisposable
             {
                 Connection = ConnectionState.Connected,
                 HookActive = (string?)hook?["state"] == "active",
-                PoseSizeMismatchSerials = MismatchSerials(status["poseSizeMismatchDevices"]),
-                MismatchMode = (int?)status["mismatchMode"] ?? 0,
                 ConfigState = (string?)config?["state"] ?? "",
                 LastSaveError = (string?)config?["lastSaveError"] ?? "",
                 Offsets = offsets,
@@ -239,15 +219,6 @@ internal sealed class DriverClient : IDisposable
     private void SetConnection(ConnectionState state)
     {
         lock (_snapshotGate) _snapshot = _snapshot with { Connection = state };
-    }
-
-    private static IReadOnlyList<string> MismatchSerials(JsonNode? node)
-    {
-        if (node is not JsonArray array) return Array.Empty<string>();
-        return array
-            .Select(n => n is JsonObject o ? (string?)o["serial"] ?? "" : "")
-            .Where(s => s.Length > 0)
-            .ToArray();
     }
 
     private static JsonObject ToJson(OffsetValues v) => new()

@@ -2,9 +2,9 @@
 
 // Keep in sync with app/Protocol.cs.
 namespace oto {
-inline constexpr const char* kDriverVersion = "0.1.0";
+inline constexpr const char* kDriverVersion = "0.2.0";
 
-inline constexpr int kProtocolVersion = 1;
+inline constexpr int kProtocolVersion = 2;
 
 inline constexpr const wchar_t* kPipeName = L"\\\\.\\pipe\\OVR-TrackingOffset";
 

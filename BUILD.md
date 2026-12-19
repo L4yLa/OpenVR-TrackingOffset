@@ -11,7 +11,7 @@ cmake --build build\driver --config Release
 ```
 
 The SteamVR driver folder is assembled in `build\driver\OVR-TrackingOffset`.
-openvr_driver.h, nlohmann/json and MinHook are downloaded at configure time and verified by SHA-256 / commit.
+openvr_driver.h and nlohmann/json are downloaded at configure time and verified by SHA-256.
 
 ## App
 

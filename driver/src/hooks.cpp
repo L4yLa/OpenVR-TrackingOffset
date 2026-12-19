@@ -3,27 +3,17 @@
 #include <windows.h>
 
 #include <array>
+#include <atomic>
 #include <cstdio>
-#include <mutex>
 #include <utility>
 
-#include <MinHook.h>
 #include <openvr_driver.h>
 
 #include "log.h"
 #include "offset_store.h"
 
 namespace oto::hooks {
-std::atomic<bool> g_poseSizeMismatch{false};
-
 namespace {
-std::atomic<uint32_t> g_mismatchSize[vr::k_unMaxTrackedDeviceCount] = {};
-std::atomic<uint32_t> g_goodCount[vr::k_unMaxTrackedDeviceCount] = {};
-std::atomic<uint32_t> g_badCount[vr::k_unMaxTrackedDeviceCount] = {};
-std::atomic<bool> g_nullPose[vr::k_unMaxTrackedDeviceCount] = {};
-std::atomic<bool> g_dropInvalid[vr::k_unMaxTrackedDeviceCount] = {};
-std::atomic<int> g_mismatchMode{static_cast<int>(MismatchMode::PassThrough)};
-
 // TrackedDevicePoseUpdated vtable index per IVRServerDriverHost version.
 struct VersionEntry {
     const char* version;
@@ -43,47 +33,23 @@ constexpr int kProbeLast = 15;
 using PoseUpdatedFn = void (*)(void* self, uint32_t deviceIndex, const vr::DriverPose_t* pose, uint32_t poseSize);
 
 PoseUpdatedFn g_original[kVersionCount] = {};
-void* g_target[kVersionCount] = {};
+void** g_slot[kVersionCount] = {};
 std::atomic<OffsetStore*> g_store{nullptr};
 std::atomic<bool> g_stopping{false};
-bool g_minHookReady = false;
 
-std::mutex g_statusMutex;
-Status g_status;
+std::atomic<bool> g_active{false};
 
 template <int I>
 void Detour(void* self, uint32_t deviceIndex, const vr::DriverPose_t* pose, uint32_t poseSize)
 {
     const PoseUpdatedFn original = g_original[I];
-    const bool inDevice = deviceIndex < vr::k_unMaxTrackedDeviceCount;
-
     OffsetStore* store = g_store.load(std::memory_order_acquire);
-    if (store != nullptr && !g_stopping.load(std::memory_order_relaxed)) {
-        if (pose != nullptr && poseSize == sizeof(vr::DriverPose_t)) {
-            if (inDevice) {
-                g_goodCount[deviceIndex].fetch_add(1, std::memory_order_relaxed);
-                if (g_mismatchSize[deviceIndex].load(std::memory_order_relaxed) != 0) {
-                    g_mismatchSize[deviceIndex].store(0, std::memory_order_relaxed);
-                }
-            }
-            vr::DriverPose_t modified;
-            if (store->Apply(deviceIndex, *pose, modified)) {
-                original(self, deviceIndex, &modified, poseSize);
-                return;
-            }
-        } else {
-            g_poseSizeMismatch.store(true, std::memory_order_relaxed);
-            if (inDevice) {
-                g_mismatchSize[deviceIndex].store(poseSize, std::memory_order_relaxed);
-                g_badCount[deviceIndex].fetch_add(1, std::memory_order_relaxed);
-                if (pose == nullptr) {
-                    g_nullPose[deviceIndex].store(true, std::memory_order_relaxed);
-                }
-            }
-            const auto mode = static_cast<MismatchMode>(g_mismatchMode.load(std::memory_order_relaxed));
-            if (mode == MismatchMode::Drop || (inDevice && g_dropInvalid[deviceIndex].load(std::memory_order_relaxed))) {
-                return;
-            }
+    if (store != nullptr && !g_stopping.load(std::memory_order_relaxed) && pose != nullptr &&
+        poseSize == sizeof(vr::DriverPose_t)) {
+        vr::DriverPose_t modified;
+        if (store->Apply(deviceIndex, *pose, modified)) {
+            original(self, deviceIndex, &modified, poseSize);
+            return;
         }
     }
     original(self, deviceIndex, pose, poseSize);
@@ -107,6 +73,18 @@ void* QueryInterface(const char* version)
     return iface;
 }
 
+bool WriteSlot(void** slot, void* value)
+{
+    DWORD old = 0;
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) {
+        return false;
+    }
+    InterlockedExchangePointer(slot, value);
+    DWORD unused = 0;
+    VirtualProtect(slot, sizeof(void*), old, &unused);
+    return true;
+}
+
 } // namespace
 
 void Install(OffsetStore* store)
@@ -114,14 +92,7 @@ void Install(OffsetStore* store)
     g_store.store(store, std::memory_order_release);
     g_stopping.store(false, std::memory_order_relaxed);
 
-    const MH_STATUS init = MH_Initialize();
-    if (init != MH_OK) {
-        OTO_LOGE("MinHook initialization failed (%s); offsets are disabled.", MH_StatusToString(init));
-        return;
-    }
-    g_minHookReady = true;
-
-    Status status;
+    bool hooked = false;
     for (int i = 0; i < kVersionCount; ++i) {
         const VersionEntry& entry = kVersions[i];
         void* iface = QueryInterface(entry.version);
@@ -130,14 +101,12 @@ void Install(OffsetStore* store)
             continue;
         }
 
-        void** vtable = *reinterpret_cast<void***>(iface);
-        void* target = vtable[entry.vtableIndex];
+        void** slot = &(*reinterpret_cast<void***>(iface))[entry.vtableIndex];
 
         bool shared = false;
         for (int j = 0; j < i; ++j) {
-            if (g_target[j] == target) {
-                OTO_LOGI("%s shares its implementation with %s; already hooked.", entry.version, kVersions[j].version);
-                status.hooked.emplace_back(entry.version);
+            if (g_slot[j] == slot) {
+                OTO_LOGI("%s shares its vtable with %s; already hooked.", entry.version, kVersions[j].version);
                 shared = true;
                 break;
             }
@@ -146,17 +115,14 @@ void Install(OffsetStore* store)
             continue;
         }
 
-        MH_STATUS st = MH_CreateHook(target, kDetours[i], reinterpret_cast<void**>(&g_original[i]));
-        if (st == MH_OK) {
-            st = MH_EnableHook(target);
-        }
-        if (st != MH_OK) {
-            OTO_LOGE("Failed to hook %s::TrackedDevicePoseUpdated (%s).", entry.version, MH_StatusToString(st));
-            MH_RemoveHook(target);
+        g_original[i] = reinterpret_cast<PoseUpdatedFn>(*slot);
+        if (!WriteSlot(slot, kDetours[i])) {
+            OTO_LOGE("Failed to hook %s::TrackedDevicePoseUpdated (error %lu).", entry.version, GetLastError());
+            g_original[i] = nullptr;
             continue;
         }
-        g_target[i] = target;
-        status.hooked.emplace_back(entry.version);
+        g_slot[i] = slot;
+        hooked = true;
         OTO_LOGI("Hooked %s::TrackedDevicePoseUpdated.", entry.version);
     }
 
@@ -169,70 +135,35 @@ void Install(OffsetStore* store)
         }
     }
 
-    if (status.hooked.empty()) {
+    if (!hooked) {
         OTO_LOGE("No supported IVRServerDriverHost version could be hooked; offsets are disabled.");
     }
 
-    std::lock_guard lock(g_statusMutex);
-    g_status = std::move(status);
+    g_active.store(hooked, std::memory_order_relaxed);
 }
 
 void Remove()
 {
     g_stopping.store(true, std::memory_order_relaxed);
-    if (g_minHookReady) {
-        MH_DisableHook(MH_ALL_HOOKS);
-        MH_Uninitialize();
-        g_minHookReady = false;
-        Sleep(50);
-    }
-    g_store.store(nullptr, std::memory_order_release);
     for (int i = 0; i < kVersionCount; ++i) {
-        g_target[i] = nullptr;
-        g_original[i] = nullptr;
+        if (g_slot[i] == nullptr) {
+            continue;
+        }
+        if (*g_slot[i] == kDetours[i]) {
+            WriteSlot(g_slot[i], reinterpret_cast<void*>(g_original[i]));
+        } else {
+            OTO_LOGW("%s::TrackedDevicePoseUpdated was replaced by another module; it is left as is.", kVersions[i].version);
+        }
+        g_slot[i] = nullptr;
     }
-    std::lock_guard lock(g_statusMutex);
-    g_status = Status{};
+    Sleep(50);
+    g_store.store(nullptr, std::memory_order_release);
+    g_active.store(false, std::memory_order_relaxed);
 }
 
-Status GetStatus()
+bool IsActive()
 {
-    std::lock_guard lock(g_statusMutex);
-    return g_status;
-}
-
-void SetDropInvalid(uint32_t deviceIndex)
-{
-    if (deviceIndex < vr::k_unMaxTrackedDeviceCount) {
-        g_dropInvalid[deviceIndex].store(true, std::memory_order_relaxed);
-    }
-}
-
-void SetMismatchMode(MismatchMode mode)
-{
-    g_mismatchMode.store(static_cast<int>(mode), std::memory_order_relaxed);
-}
-
-MismatchMode GetMismatchMode()
-{
-    return static_cast<MismatchMode>(g_mismatchMode.load(std::memory_order_relaxed));
-}
-
-PoseStats GetPoseStats(uint32_t deviceIndex)
-{
-    PoseStats stats;
-    if (deviceIndex >= vr::k_unMaxTrackedDeviceCount) {
-        return stats;
-    }
-    stats.good = g_goodCount[deviceIndex].load(std::memory_order_relaxed);
-    stats.bad = g_badCount[deviceIndex].load(std::memory_order_relaxed);
-    stats.nullPose = g_nullPose[deviceIndex].load(std::memory_order_relaxed);
-    return stats;
-}
-
-uint32_t MismatchedPoseSize(uint32_t deviceIndex)
-{
-    return deviceIndex < vr::k_unMaxTrackedDeviceCount ? g_mismatchSize[deviceIndex].load(std::memory_order_relaxed) : 0;
+    return g_active.load(std::memory_order_relaxed);
 }
 
 } // namespace oto::hooks

@@ -65,7 +65,6 @@ See [BUILD.md](BUILD.md).
 | Component | Used by | License |
 |---|---|---|
 | OpenVR SDK (headers, `openvr_api.dll`) | driver, app | BSD-3-Clause |
-| MinHook | driver | BSD-2-Clause |
 | nlohmann/json | driver | MIT |
 | OVRSharp | app | MIT |
 | SkiaSharp | app | MIT |
